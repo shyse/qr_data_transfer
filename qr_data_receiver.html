@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR data Receiver</title>
+    <!-- QRコード読み取りライブラリ -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --success: #22c55e;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --highlight: #fbbf24;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .app-card {
+            width: 100%;
+            max-width: 480px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            background: #ffffff;
+            border-bottom: 1px solid var(--border);
+        }
+        .header-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--success);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .nav-link {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            background: #f1f5f9;
+            transition: all 0.2s;
+        }
+        .nav-link:hover {
+            background: #e2e8f0;
+            color: var(--text);
+        }
+        .content {
+            padding: 20px;
+        }
+        .hidden {
+            display: none !important;
+        }
+
+        /* カメラプレビュー */
+        #video-container {
+            position: relative;
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #0f172a;
+            margin-bottom: 16px;
+            aspect-ratio: 4 / 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #video-preview {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .scan-overlay-guide {
+            position: absolute;
+            width: 65%;
+            height: 65%;
+            border: 2px dashed rgba(255, 255, 255, 0.6);
+            border-radius: 12px;
+            pointer-events: none;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25);
+        }
+        
+        /* ステータスバッジ */
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            margin-bottom: 10px;
+            background: #e2e8f0;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        /* 受信進捗・グリッド */
+        .progress-container {
+            width: 100%;
+            background: #e2e8f0;
+            border-radius: 10px;
+            height: 10px;
+            margin: 12px 0 6px 0;
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.15s ease-out;
+        }
+        .stats-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            font-weight: 500;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(8px, 1fr));
+            gap: 2px;
+            margin-top: 10px;
+            padding: 8px;
+            border: 1px solid var(--border);
+            background: #f8fafc;
+            border-radius: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .dot {
+            width: 100%;
+            aspect-ratio: 1;
+            background: #cbd5e1;
+            border-radius: 2px;
+            transition: background-color 0.2s;
+        }
+        .dot.done {
+            background: var(--success);
+        }
+        .dot.active-scan {
+            transform: scale(2.2);
+            background: var(--highlight) !important;
+            z-index: 10;
+            outline: 1px solid #000;
+            box-shadow: 0 0 6px rgba(0,0,0,0.3);
+        }
+
+        /* ボタン */
+        .btn {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+            font-size: 0.95rem;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.99);
+        }
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+        .btn-secondary {
+            background: #64748b;
+            color: white;
+        }
+        .btn-secondary:hover {
+            background: #475569;
+        }
+        
+        .info-hint {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            background: #f1f5f9;
+            padding: 10px 12px;
+            border-radius: 8px;
+            margin-top: 12px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-card">
+    <div class="header">
+        <div class="header-title">
+            <span>📥</span> QR 受信 (Receiver)
+        </div>
+        <a href="qr_data_sender.html" class="nav-link">← 送信画面へ</a>
+    </div>
+
+    <div class="content">
+        <div id="video-container">
+            <video id="video-preview" playsinline></video>
+            <div id="scan-guide" class="scan-overlay-guide hidden"></div>
+        </div>
+
+        <div id="recv-ui">
+            <div class="status-badge" id="recv-status">待機中（カメラ未起動）</div>
+            
+            <div class="progress-container">
+                <div id="recv-progress" class="progress-bar"></div>
+            </div>
+            <div class="stats-text">
+                <span id="recv-file-name">未検出</span>
+                <span id="recv-stats">- / -</span>
+            </div>
+
+            <div id="progress-grid" class="grid hidden"></div>
+
+            <button class="btn btn-primary" id="btn-camera" onclick="startCamera()">📷 カメラを起動して受信開始</button>
+            <button class="btn btn-secondary hidden" id="btn-recv-reset" onclick="location.reload()">再読み込み / リセット</button>
+        </div>
+
+        <div class="info-hint" id="info-hint">
+            💡 <strong>受信手順:</strong><br>
+            1. 送信側の「1. 管理(META)データ」QRをカメラに向けます。<br>
+            2. 送信側がデータ送信ループを開始したら、全パケットが収集されるまでカメラを向け続けてください。完了すると自動でファイルがダウンロードされます。
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * 受信グローバル状態管理
+     */
+    let recvState = { active: false, meta: null, received: {} };
+    const video = document.getElementById('video-preview');
+    const scanCanvas = document.createElement('canvas');
+    const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+    /** SHA-256ハッシュ計算 */
+    async function getHash(buf) {
+        const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    /** カメラ起動 */
+    async function startCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }
+            });
+            video.srcObject = stream;
+            video.play();
+            recvState.active = true;
+            document.getElementById('btn-camera').classList.add('hidden');
+            document.getElementById('scan-guide').classList.remove('hidden');
+            document.getElementById('recv-status').innerText = "🔍 管理(META) QRをスキャンしてください";
+            document.getElementById('recv-status').style.background = "#eff6ff";
+            requestAnimationFrame(tickRecv);
+        } catch (e) {
+            alert("カメラの起動に失敗しました。カメラ権限を確認してください: " + e.message);
+        }
+    }
+
+    /** スキャンループ */
+    function tickRecv() {
+        if (!recvState.active) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            scanCanvas.width = video.videoWidth;
+            scanCanvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+            const code = jsQR(ctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height).data, scanCanvas.width, scanCanvas.height);
+            if (code) handleQR(code.data);
+        }
+        requestAnimationFrame(tickRecv);
+    }
+
+    /** QRパースと収集 */
+    function handleQR(data) {
+        // METAパケット検知
+        if (!recvState.meta && data.startsWith("META:")) {
+            const parts = data.split(':');
+            if (parts.length < 4) return;
+            recvState.meta = { fileName: parts[1], total: parseInt(parts[2]), hash: parts[3] };
+            
+            document.getElementById('recv-file-name').innerText = recvState.meta.fileName;
+            document.getElementById('recv-stats').innerText = `0 / ${recvState.meta.total}`;
+
+            const grid = document.getElementById('progress-grid');
+            grid.classList.remove('hidden');
+            grid.innerHTML = "";
+            for (let i = 0; i < recvState.meta.total; i++) {
+                const d = document.createElement('div');
+                d.className = 'dot';
+                d.id = `dot-${i}`;
+                grid.appendChild(d);
+            }
+            document.getElementById('recv-status').innerText = "📦 データパケットを収集中...";
+            document.getElementById('recv-status').style.background = "#fef9c3";
+        } 
+        // データチャンク検知
+        else if (recvState.meta) {
+            const match = data.match(/^(\d+)\/(\d+):(.+)$/);
+            if (match) {
+                const idx = parseInt(match[1]);
+                const dot = document.getElementById(`dot-${idx}`);
+                if (dot) {
+                    dot.classList.add('active-scan');
+                    setTimeout(() => dot.classList.remove('active-scan'), 150);
+                }
+                if (!recvState.received[idx]) {
+                    recvState.received[idx] = match[3];
+                    if (dot) dot.classList.add('done');
+                    const count = Object.keys(recvState.received).length;
+                    document.getElementById('recv-progress').style.width = (count / recvState.meta.total) * 100 + "%";
+                    document.getElementById('recv-stats').innerText = `${count} / ${recvState.meta.total}`;
+                    if (count === recvState.meta.total) finalizeRecv();
+                }
+            }
+        }
+    }
+
+    /** データ再結合・検証・保存 */
+    async function finalizeRecv() {
+        recvState.active = false;
+        document.getElementById('recv-status').innerText = "⚙️ 検証・解凍中...";
+        document.getElementById('recv-status').style.background = "#e0e7ff";
+        
+        let b64 = "";
+        for (let i = 0; i < recvState.meta.total; i++) b64 += recvState.received[i];
+        
+        try {
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+            const res = await (new Response(stream)).arrayBuffer();
+            
+            // ハッシュ照合
+            if (await getHash(res) !== recvState.meta.hash) {
+                throw new Error("SHA-256ハッシュが一致しません。データが破損しています。");
+            }
+            
+            // ダウンロードトリガー
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([res]));
+            a.download = recvState.meta.fileName;
+            a.click();
+            
+            document.getElementById('recv-status').innerText = "✅ 受信完了！ダウンロードしました";
+            document.getElementById('recv-status').style.background = "#dcfce7";
+            document.getElementById('btn-recv-reset').classList.remove('hidden');
+            stopCamera();
+        } catch (e) {
+            alert("エラー: " + e.message);
+            location.reload();
+        }
+    }
+
+    function stopCamera() {
+        recvState.active = false;
+        if (video.srcObject) {
+            video.srcObject.getTracks().forEach(t => t.stop());
+        }
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Logs and databases
+*.log
+*.sqlite
+
+# IDE & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files & Test outputs
+tmp/
+temp/
+scratch/
+test_*.py
+test_*.js
+*.dat
+*.bin
+
+# Plans (タスク計画書)
+docs/plans/
+plans/
